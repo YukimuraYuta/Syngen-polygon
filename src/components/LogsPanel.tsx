@@ -30,15 +30,27 @@ function getLevel(msg: WSMessage): "info" | "error" | "success" {
   return "info";
 }
 
+function getSummaryText(msg: WSMessage | undefined): string {
+  if (!msg) return "No console output yet";
+  if (msg.type === "status") {
+    return `Workflow ${msg.running ? "started" : "stopped"}${msg.jobId ? ` (${msg.jobId})` : ""}`;
+  }
+  if (msg.type === "image_generated") {
+    return `Image generated (total: ${msg.count})`;
+  }
+  return msg.data;
+}
+
 export default function LogsPanel({ messages, isConnected }: LogsPanelProps) {
+  const [isOpen, setIsOpen] = useState(false);
   const [autoScroll, setAutoScroll] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (autoScroll && containerRef.current) {
+    if (isOpen && autoScroll && containerRef.current) {
       containerRef.current.scrollTop = containerRef.current.scrollHeight;
     }
-  }, [messages, autoScroll]);
+  }, [messages, autoScroll, isOpen]);
 
   const handleScroll = () => {
     const el = containerRef.current;
@@ -47,33 +59,84 @@ export default function LogsPanel({ messages, isConnected }: LogsPanelProps) {
     setAutoScroll(isAtBottom);
   };
 
+  const latest = messages[messages.length - 1];
+
   return (
-    <div className="mb-6">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider">
-          Logs
-        </h2>
-        <div className="flex items-center gap-2">
-          <div
-            className={`w-2 h-2 rounded-full ${
-              isConnected ? "bg-green-400" : "bg-red-400"
+    <div className="border-t border-white/[0.08] bg-[#111419] shrink-0">
+      <div className="h-9 px-4 flex items-center justify-between gap-4">
+        <button
+          type="button"
+          onClick={() => setIsOpen((v) => !v)}
+          className="flex items-center gap-2.5 min-w-0 text-left hover:text-white transition-colors"
+        >
+          <svg
+            className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
+              isOpen ? "rotate-180" : ""
             }`}
-          />
-          <span className="text-xs text-gray-500">
-            {isConnected ? "Connected" : "Disconnected"}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            viewBox="0 0 24 24"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 15.75l7.5-7.5 7.5 7.5" />
+          </svg>
+          <span className="text-xs font-medium text-zinc-300">Console</span>
+          <span className="text-[11px] font-mono tabular-nums text-zinc-500">
+            {messages.length}
           </span>
+          {!isOpen && (
+            <span className="truncate text-xs font-mono text-zinc-500 max-w-xl">
+              {getSummaryText(latest)}
+            </span>
+          )}
+        </button>
+
+        <div className="flex items-center gap-4 shrink-0">
+          {isOpen && (
+            <>
+              <label className="flex items-center gap-1.5 text-[11px] text-zinc-400 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoScroll}
+                  onChange={(e) => setAutoScroll(e.target.checked)}
+                  className="rounded border-zinc-700 bg-zinc-900 accent-sky-400"
+                />
+                Auto-scroll
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  if (containerRef.current) {
+                    containerRef.current.scrollTop = containerRef.current.scrollHeight;
+                    setAutoScroll(true);
+                  }
+                }}
+                className="text-[11px] text-zinc-400 hover:text-zinc-200 transition-colors"
+              >
+                Scroll to bottom
+              </button>
+            </>
+          )}
+          <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isConnected ? "bg-emerald-400" : "bg-red-400"
+              }`}
+            />
+            <span>{isConnected ? "Connected" : "Disconnected"}</span>
+          </div>
         </div>
       </div>
 
-      <div
-        ref={containerRef}
-        onScroll={handleScroll}
-        className="bg-gray-900 border border-gray-700 rounded-lg h-48 overflow-y-auto font-mono text-xs"
-      >
-        <div className="p-3">
+      {isOpen && (
+        <div
+          ref={containerRef}
+          onScroll={handleScroll}
+          className="h-44 border-t border-white/[0.06] bg-[#0B0D10] overflow-y-auto font-mono text-[11px] leading-relaxed px-4 py-2.5"
+        >
           {messages.length === 0 ? (
-            <p className="text-gray-600 italic">
-              No logs yet. Start a workflow to see output.
+            <p className="text-zinc-600 italic">
+              No logs yet. Start a workflow to see render output.
             </p>
           ) : (
             messages.map((msg, i) => {
@@ -82,15 +145,15 @@ export default function LogsPanel({ messages, isConnected }: LogsPanelProps) {
                 level === "error"
                   ? "text-red-400"
                   : level === "success"
-                  ? "text-green-400"
-                  : "text-gray-300";
+                    ? "text-emerald-400"
+                    : "text-zinc-300";
 
               if (msg.type === "status") {
                 return (
-                  <div key={i} className="mb-1">
-                    <span className="text-gray-500">[{formatTimestamp(
-                      new Date().toISOString()
-                    )}]</span>{" "}
+                  <div key={i} className="py-0.5">
+                    <span className="text-zinc-600">
+                      [{formatTimestamp(new Date().toISOString())}]
+                    </span>{" "}
                     <span className={colorClass}>
                       Workflow {msg.running ? "started" : "stopped"}
                       {msg.jobId && ` (job: ${msg.jobId})`}
@@ -101,11 +164,11 @@ export default function LogsPanel({ messages, isConnected }: LogsPanelProps) {
 
               if (msg.type === "image_generated") {
                 return (
-                  <div key={i} className="mb-1">
-                    <span className="text-gray-500">[{formatTimestamp(
-                      new Date().toISOString()
-                    )}]</span>{" "}
-                    <span className="text-blue-400">
+                  <div key={i} className="py-0.5">
+                    <span className="text-zinc-600">
+                      [{formatTimestamp(new Date().toISOString())}]
+                    </span>{" "}
+                    <span className="text-sky-400">
                       Image generated (total: {msg.count})
                     </span>
                   </div>
@@ -113,40 +176,17 @@ export default function LogsPanel({ messages, isConnected }: LogsPanelProps) {
               }
 
               return (
-                <div key={i} className="mb-1">
-                  <span className="text-gray-500">[{formatTimestamp(
-                    msg.timestamp
-                  )}]</span>{" "}
+                <div key={i} className="py-0.5">
+                  <span className="text-zinc-600">
+                    [{formatTimestamp(msg.timestamp)}]
+                  </span>{" "}
                   <span className={colorClass}>{msg.data}</span>
                 </div>
               );
             })
           )}
         </div>
-      </div>
-
-      <div className="flex items-center justify-between mt-2">
-        <label className="flex items-center gap-2 text-xs text-gray-500 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={autoScroll}
-            onChange={(e) => setAutoScroll(e.target.checked)}
-            className="h-3 w-3 rounded"
-          />
-          Auto-scroll
-        </label>
-        <button
-          onClick={() => {
-            if (containerRef.current) {
-              containerRef.current.scrollTop =
-                containerRef.current.scrollHeight;
-            }
-          }}
-          className="text-xs text-gray-500 hover:text-gray-300"
-        >
-          Scroll to bottom
-        </button>
-      </div>
+      )}
     </div>
   );
 }

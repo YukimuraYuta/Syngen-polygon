@@ -26,6 +26,15 @@ function resolveBlenderPath(): string {
     }
   }
 
+  // macOS auto-detection
+  const macCandidates = ["/Applications/Blender.app/Contents/MacOS/Blender"];
+  for (const candidate of macCandidates) {
+    if (fs.existsSync(candidate)) {
+      console.log(`[Config] Auto-detected Blender executable at: ${candidate}`);
+      return candidate;
+    }
+  }
+
   return envPath || "blender";
 }
 

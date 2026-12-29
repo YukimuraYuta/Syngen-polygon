@@ -6,10 +6,19 @@ const ModelPreview = lazy(() => import("./ModelPreview"));
 
 const SUPPORTED_EXTENSIONS = [".glb", ".gltf", ".obj", ".fbx", ".stl", ".ply"];
 
+const SAMPLE_MODELS = [
+  { label: "Screw", filename: "test_model.glb", url: "/samples/test_model.glb" },
+  { label: "Pen", filename: "test_pen.glb", url: "/samples/test_pen.glb" },
+  { label: "Gear", filename: "test_gear.glb", url: "/samples/test_gear.glb" },
+  { label: "Hex Nut", filename: "test_nut.glb", url: "/samples/test_nut.glb" },
+  { label: "Mug", filename: "test_mug.glb", url: "/samples/test_mug.glb" },
+  { label: "Bottle", filename: "test_bottle.glb", url: "/samples/test_bottle.glb" },
+] as const;
+
 const api = new ApiClient();
 
 export interface UploadSectionProps {
-  onUploadComplete: (info: UploadResponse) => void;
+  onUploadComplete: (info: UploadResponse, localUrl: string) => void;
   onUploadRemove: () => void;
 }
 
@@ -39,8 +48,9 @@ export default function UploadSection({
 
       try {
         const response = await api.uploadFile(file);
+        const localUrl = URL.createObjectURL(file);
         setUploadedFilename(response.filename);
-        onUploadComplete(response);
+        onUploadComplete(response, localUrl);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Upload failed");
       } finally {
@@ -93,25 +103,53 @@ export default function UploadSection({
     onUploadRemove();
   };
 
+  const handleSampleLoad = useCallback(
+    async (sample: (typeof SAMPLE_MODELS)[number]) => {
+      if (isUploading) return;
+      setIsUploading(true);
+      setError(null);
+      try {
+        const res = await fetch(sample.url);
+        if (!res.ok) {
+          throw new Error(`Failed to load sample ${sample.label}`);
+        }
+        const blob = await res.blob();
+        const file = new File([blob], sample.filename, {
+          type: "model/gltf-binary",
+        });
+        await handleFileSelect(file);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to load sample");
+        setIsUploading(false);
+      }
+    },
+    [handleFileSelect, isUploading]
+  );
+
   return (
-    <div className="mb-6">
-      <h2 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">
-        3D Model
-      </h2>
+    <section className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-medium text-zinc-400">
+          Model Asset
+        </h2>
+        <span className="text-[11px] font-mono text-zinc-500">
+          GLB · OBJ · FBX · STL · PLY
+        </span>
+      </div>
 
       {selectedFile ? (
         <div
-          className={`overflow-hidden rounded-lg border bg-gray-800 ${
-            isDragging ? "border-blue-500" : "border-gray-700"
+          className={`overflow-hidden rounded-xl border bg-[#161920] transition-colors ${
+            isDragging ? "border-sky-400/60" : "border-white/[0.08]"
           } ${isUploading ? "opacity-70" : ""}`}
           onDrop={handleDrop}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
         >
-          <div className="h-40">
+          <div className="h-36 bg-[#0E1015]">
             <Suspense
               fallback={
-                <div className="flex h-full items-center justify-center text-sm text-gray-400">
+                <div className="flex h-full items-center justify-center text-xs text-zinc-500">
                   Loading preview...
                 </div>
               }
@@ -119,21 +157,30 @@ export default function UploadSection({
               <ModelPreview file={selectedFile} />
             </Suspense>
           </div>
-          <div className="flex items-center justify-between gap-2 border-t border-gray-700 p-3">
+          <div className="flex items-center justify-between gap-2 border-t border-white/[0.07] px-3 py-2.5">
             <div className="min-w-0">
-              <p className="truncate text-sm text-gray-200">
+              <p className="truncate text-xs font-medium text-zinc-100">
                 {uploadedFilename || selectedFile.name}
               </p>
-              <p className="text-xs text-gray-400">
+              <p className="mt-0.5 flex items-center gap-1.5 text-[11px] text-zinc-400">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isUploading
+                      ? "bg-sky-400 animate-pulse"
+                      : uploadedFilename
+                        ? "bg-emerald-400"
+                        : "bg-zinc-500"
+                  }`}
+                />
                 {isUploading
                   ? "Uploading..."
                   : uploadedFilename
-                    ? "Uploaded"
+                    ? "Ready on server"
                     : "Preview loaded"}
               </p>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <label className="cursor-pointer rounded px-2 py-1 text-xs text-blue-300 hover:bg-gray-700">
+            <div className="flex shrink-0 items-center gap-1">
+              <label className="cursor-pointer rounded-md px-2 py-1 text-[11px] font-medium text-zinc-300 hover:bg-white/[0.06] hover:text-white transition-colors">
                 Replace
                 <input
                   type="file"
@@ -146,22 +193,22 @@ export default function UploadSection({
               <button
                 onClick={handleRemove}
                 disabled={isUploading}
-                className="rounded px-2 py-1 text-xs text-gray-400 hover:bg-gray-700 hover:text-gray-200 disabled:opacity-50"
+                className="rounded-md px-2 py-1 text-[11px] font-medium text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200 transition-colors disabled:opacity-50"
                 title="Remove model"
               >
                 Remove
               </button>
             </div>
           </div>
-          {error && <p className="px-3 pb-3 text-sm text-red-400">{error}</p>}
+          {error && <p className="px-3 pb-2.5 text-xs text-red-400">{error}</p>}
         </div>
       ) : (
         <>
           <div
-            className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-all ${
+            className={`group relative rounded-xl border border-dashed p-5 text-center transition-all ${
               isDragging
-                ? "border-blue-500 bg-gray-800/50"
-                : "border-gray-700 hover:border-gray-600 bg-gray-800/30"
+                ? "border-sky-400/70 bg-sky-500/[0.06]"
+                : "border-white/[0.12] hover:border-white/[0.22] bg-[#161920]/70"
             } ${isUploading ? "pointer-events-none opacity-50" : ""}`}
             onDrop={handleDrop}
             onDragOver={handleDragOver}
@@ -169,37 +216,56 @@ export default function UploadSection({
           >
             <input
               type="file"
-              accept={SUPPORTED_EXTENSIONS.join(",")}
+              accept={SUPPORTED_EXTENSIONS.map((e) => e + ",*").join(",")}
               onChange={handleInputChange}
               disabled={isUploading}
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             />
 
-            <svg
-              className="w-10 h-10 mx-auto mb-3 text-gray-500"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M7 16V8a4 4 0 018 0v8m-6 4h6a2 2 0 100-4H9a2 2 0 100 4z"
-              />
-            </svg>
+            <div className="w-9 h-9 mx-auto mb-2.5 rounded-lg bg-white/[0.04] border border-white/[0.08] flex items-center justify-center text-zinc-400 group-hover:text-zinc-200 transition-colors">
+              <svg
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"
+                />
+              </svg>
+            </div>
 
-            <p className="text-sm text-gray-400 mb-1">
-              Drag & drop a 3D model, or click to browse
+            <p className="text-xs font-medium text-zinc-200">
+              Drop 3D model or browse
             </p>
-            <p className="text-xs text-gray-600">
-              GLB, GLTF, OBJ, FBX, STL, PLY
+            <p className="text-[11px] text-zinc-500 mt-0.5">
+              Max 50 MB
             </p>
           </div>
 
-          {error && <p className="mt-2 text-sm text-red-400">{error}</p>}
+          <div className="space-y-1.5 pt-0.5">
+            <span className="block text-[11px] text-zinc-500">Sample models</span>
+            <div className="flex flex-wrap gap-1.5">
+              {SAMPLE_MODELS.map((sample) => (
+                <button
+                  key={sample.filename}
+                  type="button"
+                  onClick={() => handleSampleLoad(sample)}
+                  disabled={isUploading}
+                  className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-[#181C24] hover:bg-[#222733] text-zinc-200 border border-white/[0.08] transition-colors disabled:opacity-50"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {error && <p className="text-xs text-red-400">{error}</p>}
         </>
       )}
-    </div>
+    </section>
   );
 }
